@@ -1,140 +1,68 @@
 import streamlit as st
 import json
 import pandas as pd
-from PIL import Image
-import requests
-from io import BytesIO
 
+# ------------------------------------------------------------------------------
+# PAGE CONFIG & STYLING
+# ------------------------------------------------------------------------------
 st.set_page_config(
     page_title="Image Classifier Review",
     page_icon="🏠",
     layout="wide",
 )
-
+# Scroll to top if flag is set (only after pagination change)
+if st.session_state.get("scroll_to_top", False):
+    st.markdown(
+        """
+        <script>
+            window.scrollTo(0, 0);
+        </script>
+        """,
+        unsafe_allow_html=True
+    )
+    st.session_state.scroll_to_top = False
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&display=swap');
-
-html, body, [class*="css"] {
-    font-family: 'Syne', sans-serif;
-}
-
-.stApp {
-    background: #0d0f14;
-    color: #e8e6e1;
-}
-
-.badge {
-    display: inline-block;
-    padding: 3px 10px;
-    border-radius: 20px;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    font-family: 'DM Mono', monospace;
-}
-
-.badge-original  { background: #1a3a2a; color: #4ade80; border: 1px solid #2d6a4a; }
-.badge-digitally_altered   { background: #3a1a1a; color: #f87171; border: 1px solid #6a2d2d; }
-.badge-high      { background: #1a2a3a; color: #60a5fa; border: 1px solid #2d4a6a; }
-.badge-medium    { background: #2a2a1a; color: #facc15; border: 1px solid #5a5a2d; }
-.badge-low       { background: #2a1a2a; color: #c084fc; border: 1px solid #5a2d6a; }
-
-.card {
-    background: #161820;
-    border: 1px solid #252830;
-    border-radius: 12px;
-    padding: 16px;
-    margin-bottom: 12px;
-    transition: border-color 0.2s;
-}
-
-.card:hover { border-color: #3a3d4a; }
-
-.room-tag {
-    font-family: 'DM Mono', monospace;
-    font-size: 11px;
-    color: #888;
-    background: #1e2028;
-    padding: 2px 8px;
-    border-radius: 4px;
-}
-
-.desc-text {
-    font-size: 13px;
-    line-height: 1.6;
-    color: #9a9a9a;
-    font-family: 'DM Mono', monospace;
-}
-
-.alteration-chip {
-    display: inline-block;
-    background: #2a1a1a;
-    color: #f87171;
-    border: 1px solid #4a2a2a;
-    border-radius: 4px;
-    padding: 2px 8px;
-    font-size: 11px;
-    font-family: 'DM Mono', monospace;
-    margin: 2px;
-}
-
-.metric-box {
-    background: #161820;
-    border: 1px solid #252830;
-    border-radius: 10px;
-    padding: 16px 20px;
-    text-align: center;
-}
-
-.metric-val {
-    font-size: 32px;
-    font-weight: 800;
-    line-height: 1;
-}
-
-.metric-label {
-    font-size: 12px;
-    color: #666;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    margin-top: 4px;
-}
-
-h1 { font-weight: 800 !important; letter-spacing: -0.02em !important; }
-
-/* Equal-height cards across columns */
-[data-testid="stHorizontalBlock"] {
-    align-items: stretch !important;
-}
-[data-testid="stColumn"] {
-    display: flex !important;
-    flex-direction: column !important;
-}
-[data-testid="stColumn"] > [data-testid="stVerticalBlock"] {
-    flex: 1 !important;
-    display: flex !important;
-    flex-direction: column !important;
-}
-[data-testid="stColumn"] > [data-testid="stVerticalBlock"] > div:last-child {
-    flex: 1 !important;
-    display: flex !important;
-    flex-direction: column !important;
-}
-.card {
-    flex: 1 !important;
-    display: flex !important;
-    flex-direction: column !important;
-}
-.desc-text {
-    flex: 1;
-    overflow-y: auto;
-}
+    .stApp {
+        background: #0d0f14;
+        color: #e8e6e1;
+    }
+    .metric-box {
+        background: #161820;
+        border: 1px solid #252830;
+        border-radius: 10px;
+        padding: 16px 20px;
+        text-align: center;
+    }
+    .metric-val {
+        font-size: 32px;
+        font-weight: 800;
+        line-height: 1;
+    }
+    .metric-label {
+        font-size: 12px;
+        color: #666;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        margin-top: 4px;
+    }
+    div[data-testid="stVerticalBlock"] > div[data-testid="stVerticalBlock"] {
+        background: #161820;
+        border: 1px solid #252830;
+        border-radius: 12px;
+        padding: 16px;
+        transition: border-color 0.2s;
+        height: 100%;
+    }
+    div[data-testid="stVerticalBlock"] > div[data-testid="stVerticalBlock"]:hover {
+        border-color: #3a3d4a;
+    }
 </style>
 """, unsafe_allow_html=True)
 
-# ── Default file + upload override ───────────────────────────────────────────
+# ------------------------------------------------------------------------------
+# DATA LOADING
+# ------------------------------------------------------------------------------
 DEFAULT_FILE = "zillow_results.json"
 
 def load_default_file():
@@ -147,10 +75,11 @@ def load_default_file():
     except Exception as e:
         return None, str(e)
 
-# ── Sidebar ───────────────────────────────────────────────────────────────────
+# ------------------------------------------------------------------------------
+# SIDEBAR
+# ------------------------------------------------------------------------------
 with st.sidebar:
     st.markdown("### 📂 Load Data")
-
     uploaded = st.file_uploader("Upload JSON to override default", type=["json"])
 
     raw_data = None
@@ -170,14 +99,27 @@ with st.sidebar:
 
     st.divider()
     st.markdown("### 🔍 Filters")
-    filter_class = st.multiselect("Classification", ["original", "digitally_altered", "unknown"], default=["original", "digitally_altered", "unknown"])
-    filter_conf  = st.multiselect("Confidence",     ["high", "medium", "low"],          default=["high", "medium", "low"])
-    show_images  = st.toggle("Show images", value=True)
-    show_desc    = st.toggle("Show descriptions", value=True)
+    filter_class = st.multiselect(
+        "Classification",
+        ["original", "digitally_altered", "unknown"],
+        default=["original", "digitally_altered", "unknown"]
+    )
+    filter_conf = st.multiselect(
+        "Confidence",
+        ["high", "medium", "low","unknown"],
+        default=["high", "medium", "low","unknown"]
+    )
+    show_images = st.toggle("Show images", value=True)
+    show_desc = st.toggle("Show descriptions", value=True)
 
-# ── Parse and normalise ───────────────────────────────────────────────────────
+    items_per_page = 20
+
+# ------------------------------------------------------------------------------
+# PARSE JSON (cached)
+# ------------------------------------------------------------------------------
 @st.cache_data
 def parse_items(raw):
+    """Convert raw JSON list to a list of normalised dicts."""
     rows = []
     for item in raw:
         r = item.get("result", "{}")
@@ -188,44 +130,44 @@ def parse_items(raw):
                 r = {}
         rows.append({
             "url": item.get("url", ""),
-            "classification": r.get("classification", "unknown"),
+            "classification": "digitally_altered" if r.get("classification") == "digitaly_altered" else r.get("classification", "unknown"),
             "confidence": r.get("confidence", "unknown"),
             "room_type": r.get("room_type", "unknown"),
             "furnished_status": r.get("furnished_status", "unknown"),
             "alterations": r.get("alterations_detected", []),
             "description": r.get("description", ""),
         })
+
     return rows
 
-@st.cache_data(show_spinner=False)
-def fetch_image(url):
-    try:
-        resp = requests.get(url, timeout=6)
-        return Image.open(BytesIO(resp.content))
-    except Exception:
-        return None
-
-def badge(text, kind):
-    cls = f"badge-{kind.lower()}" if kind.lower() in ("original","digitally_altered","high","medium","low") else "badge-high"
-    return f'<span class="badge {cls}">{text}</span>'
-
-# ── Main ──────────────────────────────────────────────────────────────────────
+# ------------------------------------------------------------------------------
+# MAIN APP
+# ------------------------------------------------------------------------------
 st.markdown("# 🏠 Image Classifier Review")
 
 if raw_data is None:
     st.info("Place `zillow_results.json` next to this script, or upload a file in the sidebar.")
     st.stop()
 
-items = parse_items(raw_data)
+# Parse all items (cached)
+all_items = parse_items(raw_data)
+# Apply filters (cached based on filter values)
+@st.cache_data
+def filter_items(items, class_filter, conf_filter):
+    return [
+        i for i in items
+        if i["classification"] in class_filter and i["confidence"] in conf_filter
+    ]
 
-# Apply filters
-items = [i for i in items if i["classification"] in filter_class and i["confidence"] in filter_conf]
+filtered_items = filter_items(all_items, tuple(filter_class), tuple(filter_conf))
 
-# ── Summary metrics ───────────────────────────────────────────────────────────
-total     = len(items)
-originals = sum(1 for i in items if i["classification"] == "original")
-digitally_altered   = sum(1 for i in items if i["classification"] == "digitally_altered")
-flagged   = sum(1 for i in items if i["alterations"])
+# ------------------------------------------------------------------------------
+# SUMMARY METRICS
+# ------------------------------------------------------------------------------
+total = len(filtered_items)
+originals = sum(1 for i in filtered_items if i["classification"] == "original")
+digitally_altered = sum(1 for i in filtered_items if i["classification"] == "digitally_altered")
+flagged = sum(1 for i in filtered_items if i["alterations"])
 
 c1, c2, c3, c4 = st.columns(4)
 for col, val, label, color in [
@@ -242,42 +184,110 @@ for col, val, label, color in [
 
 st.markdown("<br>", unsafe_allow_html=True)
 
-# ── Grid view ────────────────────────────────────────────────────────────────
-cols_per_row = st.select_slider("Columns", options=[1, 2, 3, 4], value=3)
+# ------------------------------------------------------------------------------
+# GRID DISPLAY (using native Streamlit components)
+# ------------------------------------------------------------------------------
+cols_per_row = 2
 cols = st.columns(cols_per_row)
 
-for idx, item in enumerate(items):
+# Pagination calculation
+total_pages = max(1, (len(filtered_items) + items_per_page - 1) // items_per_page)
+
+# Get current page from session state or default to 1
+if "current_page" not in st.session_state:
+    st.session_state.current_page = 1
+
+# Ensure page is within valid range after filtering changes
+if st.session_state.current_page > total_pages:
+    st.session_state.current_page = total_pages
+
+start_idx = (st.session_state.current_page - 1) * items_per_page
+end_idx = start_idx + items_per_page
+paged_items = filtered_items[start_idx:end_idx]
+
+# Display the grid
+for idx, item in enumerate(paged_items):
     with cols[idx % cols_per_row]:
-        cls   = item["classification"]
-        conf  = item["confidence"]
-        alts  = item["alterations"]
+        with st.container(border=True):
+            # Image (browser loads it directly, no server download)
+            if show_images and item["url"]:
+                st.image(item["url"], width='stretch')
 
-        img_html = ""
-        if show_images:
-            img = fetch_image(item["url"])
-            if img:
-                st.image(img, width='stretch')
+            # Badges row (using columns for inline layout)
+            badge_cols = st.columns([1, 1, 2])
+            with badge_cols[0]:
+                st.markdown(
+                    f"<span style='background:#1a3a2a;color:#4ade80;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;'>"
+                    f"{item['classification'].upper()}</span>",
+                    unsafe_allow_html=True
+                )
+            with badge_cols[1]:
+                color_map = {"high": "#60a5fa", "medium": "#facc15", "low": "#c084fc"}
+                bg_map = {"high": "#1a2a3a", "medium": "#2a2a1a", "low": "#2a1a2a"}
+                conf_color = color_map.get(item["confidence"], "#888")
+                conf_bg = bg_map.get(item["confidence"], "#1a1a1a")
+                st.markdown(
+                    f"<span style='background:{conf_bg};color:{conf_color};padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;'>"
+                    f"{item['confidence'].upper()}</span>",
+                    unsafe_allow_html=True
+                )
+            with badge_cols[2]:
+                st.caption(f"🏷️ {item['room_type']}")
 
-        alt_chips = "".join(f'<span class="alteration-chip">{a}</span>' for a in alts) if alts else '<span style="color:#555;font-size:12px;font-family:\'DM Mono\',monospace">none</span>'
+            # Furnished status
+            st.caption(f"🛋️ Furnished: {item['furnished_status']}")
 
-        desc_block = f'<div class="desc-text" style="margin-top:8px">{item["description"]}</div>' if show_desc else ""
+            # Alterations
+            if item["alterations"]:
+                alt_text = ", ".join(item["alterations"])
+                st.markdown(
+                    f"<span style='background:#2a1a1a;color:#f87171;padding:2px 6px;border-radius:4px;font-size:11px;'>"
+                    f"⚠️ {alt_text}</span>",
+                    unsafe_allow_html=True
+                )
+            else:
+                st.caption("✅ No alterations")
 
-        st.markdown(f"""
-        <div class="card">
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
-                {badge(cls, cls)} {badge(conf, conf)}
-                <span class="room-tag">{item['room_type']}</span>
-            </div>
-            <div style="margin-top:8px;font-size:12px;color:#666">
-                Furnished: <span style="color:#aaa">{item['furnished_status']}</span>
-            </div>
-            <div style="margin-top:6px;font-size:12px;color:#666">Alterations: {alt_chips}</div>
-            {desc_block}
-        </div>""", unsafe_allow_html=True)
+            # Description (collapsible or plain text)
+            if show_desc and item["description"]:
+                with st.expander("📝 Description"):
+                    st.write(item["description"])
 
-# ── Raw table ─────────────────────────────────────────────────────────────────
-with st.expander("📊 Raw Table"):
-    df = pd.DataFrame(items)
+# ------------------------------------------------------------------------------
+# PAGINATION CONTROLS (at the bottom) + AUTO SCROLL TO TOP
+# ------------------------------------------------------------------------------
+st.markdown("---")
+col_page1, col_page2, col_page3 = st.columns([2, 3, 5])
+
+with col_page1:
+    new_page = st.number_input(
+        "Page",
+        min_value=1,
+        max_value=total_pages,
+        value=st.session_state.current_page,
+        step=1,
+        key="page_input_bottom"
+    )
+    if new_page != st.session_state.current_page:
+        st.session_state.current_page = new_page
+        st.session_state.scroll_to_top = True   # 🚩 flag for JS
+        st.rerun()
+
+with col_page2:
+    st.caption(f"Page {st.session_state.current_page} of {total_pages}  ·  {len(filtered_items)} items total")
+
+with col_page3:
+    st.write("")
+# ------------------------------------------------------------------------------
+# RAW TABLE (with download)
+# ------------------------------------------------------------------------------
+with st.expander("📊 Raw Table (filtered data)"):
+    df = pd.DataFrame(filtered_items)
     df["alterations"] = df["alterations"].apply(lambda x: ", ".join(x) if x else "—")
     st.dataframe(df, width='stretch')
-    st.download_button("⬇ Download CSV", df.to_csv(index=False), "results.csv", "text/csv")
+    st.download_button(
+        "⬇ Download CSV",
+        df.to_csv(index=False),
+        "filtered_results.csv",
+        "text/csv"
+    )
