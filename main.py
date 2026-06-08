@@ -122,15 +122,18 @@ def parse_items(raw):
     """Convert raw JSON list to a list of normalised dicts."""
     rows = []
     for item in raw:
-        r = item.get("result", "{}")
-        if isinstance(r, str):
-            try:
-                r = json.loads(r)
-            except Exception:
-                r = {}
+        if "result" in item:
+            r = item.get("result", "{}")
+            if isinstance(r, str):
+                try:
+                    r = json.loads(r)
+                except Exception:
+                    r = {}
+        else:
+            r = item
         rows.append({
             "url": item.get("url", ""),
-            "classification": "digitally_altered" if r.get("classification") == "digitaly_altered" else r.get("classification", "unknown"),
+            "classification": r.get("classification", "unknown"),
             "confidence": r.get("confidence", "unknown"),
             "room_type": r.get("room_type", "unknown"),
             "furnished_status": r.get("furnished_status", "unknown"),
